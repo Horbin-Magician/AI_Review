@@ -31,3 +31,20 @@ def test_system_prompt_requires_json_findings() -> None:
     assert "JSON" in SYSTEM_PROMPT
     for key in ("summary", "findings", "file", "line", "condition", "impact"):
         assert key in SYSTEM_PROMPT
+
+
+def test_fence_extends_when_diff_contains_backticks() -> None:
+    diff = parse_diff(
+        "--- a/app.py\n"
+        "+++ b/app.py\n"
+        "@@ -1 +1,3 @@\n"
+        " keep\n"
+        "+```python\n"
+        "+print(1)\n"
+    )
+
+    user = build_messages(diff)[1]["content"]
+
+    assert "````diff" in user
+    assert user.count("````") == 2
+    assert "```python" in user

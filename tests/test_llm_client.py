@@ -43,6 +43,36 @@ def test_from_env_rejects_non_numeric_timeout() -> None:
         LLMClient.from_env(env)
 
 
+def test_from_env_rejects_invalid_base_url() -> None:
+    env = {
+        "AI_REVIEW_LLM_API_KEY": "k",
+        "AI_REVIEW_LLM_BASE_URL": "not-a-url",
+        "AI_REVIEW_LLM_MODEL": "m",
+    }
+
+    with pytest.raises(LLMError) as excinfo:
+        LLMClient.from_env(env)
+
+    message = str(excinfo.value)
+    assert "AI_REVIEW_LLM_BASE_URL" in message
+    assert "http" in message
+
+
+@pytest.mark.parametrize("value", ["-5", "0", "nan", "inf"])
+def test_from_env_rejects_non_positive_timeout(value: str) -> None:
+    env = {
+        "AI_REVIEW_LLM_API_KEY": "k",
+        "AI_REVIEW_LLM_BASE_URL": "http://localhost/v1",
+        "AI_REVIEW_LLM_MODEL": "m",
+        "AI_REVIEW_LLM_TIMEOUT": value,
+    }
+
+    with pytest.raises(ConfigError) as excinfo:
+        LLMClient.from_env(env)
+
+    assert "AI_REVIEW_LLM_TIMEOUT" in str(excinfo.value)
+
+
 def test_review_sends_expected_request(stub_llm) -> None:
     client = LLMClient.from_env()
 

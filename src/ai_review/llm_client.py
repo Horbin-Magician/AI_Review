@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import socket
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
@@ -67,10 +69,18 @@ class LLMClient:
                 + "、".join(missing)
                 + "。请按 README 通过环境变量注入凭据，不要把密钥写入仓库。"
             )
+        parsed = urllib.parse.urlparse(env[BASE_URL_ENV])
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise LLMError(
+                f"{BASE_URL_ENV} 无效：需要以 http:// 或 https:// 开头的完整地址"
+                "（例如 https://gateway.example.com/v1）。"
+            )
         try:
             timeout = float(env.get(TIMEOUT_ENV) or DEFAULT_TIMEOUT)
         except ValueError:
             raise ConfigError(f"{TIMEOUT_ENV} 必须是数字（秒）。") from None
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ConfigError(f"{TIMEOUT_ENV} 必须是大于 0 的秒数。")
         return cls(
             api_key=env[API_KEY_ENV],
             base_url=env[BASE_URL_ENV],
