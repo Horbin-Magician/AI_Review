@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ai_review.diff_input import ParsedDiff
+from ai_review.diff_input import FileChanges, ParsedDiff
 from ai_review.llm_client import Finding, ReviewResult
 
 
@@ -60,8 +60,17 @@ def _locate(diff: ParsedDiff, finding: Finding) -> tuple[str, int | None, str, s
         else:
             if matched.added:
                 snippet = matched.added[0].text.strip()
-    symbol = finding.symbol or matched.hunk_context
+    symbol = finding.symbol or _hunk_context_for(matched, line)
     return path, line, snippet, symbol or ""
+
+
+def _hunk_context_for(matched: FileChanges, line: int | None) -> str:
+    for added in matched.added:
+        if added.number == line:
+            return added.hunk_context
+    if matched.added:
+        return matched.added[0].hunk_context
+    return matched.hunk_context
 
 
 def _inline_code(text: str) -> str:

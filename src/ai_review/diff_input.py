@@ -16,6 +16,7 @@ class AddedLine:
 
     number: int
     text: str
+    hunk_context: str = ""
 
 
 @dataclass
@@ -54,6 +55,7 @@ def parse_diff(text: str) -> ParsedDiff:
     current: FileChanges | None = None
     new_line_no = 0
     in_hunk = False
+    hunk_section = ""
 
     for raw in text.splitlines():
         git_match = _GIT_FILE_RE.match(raw)
@@ -61,6 +63,7 @@ def parse_diff(text: str) -> ParsedDiff:
             current = FileChanges(path=git_match.group(2), old_path=git_match.group(1))
             files.append(current)
             in_hunk = False
+            hunk_section = ""
             continue
 
         hunk_match = _HUNK_RE.match(raw)
@@ -70,9 +73,9 @@ def parse_diff(text: str) -> ParsedDiff:
                 files.append(current)
             new_line_no = int(hunk_match.group(3))
             in_hunk = True
-            section = hunk_match.group(5).strip()
-            if section:
-                current.hunk_context = section
+            hunk_section = hunk_match.group(5).strip()
+            if hunk_section:
+                current.hunk_context = hunk_section
             continue
 
         if not in_hunk:
@@ -94,7 +97,9 @@ def parse_diff(text: str) -> ParsedDiff:
         marker, body = raw[0], raw[1:]
         if marker == "+":
             if current is not None:
-                current.added.append(AddedLine(number=new_line_no, text=body))
+                current.added.append(
+                    AddedLine(number=new_line_no, text=body, hunk_context=hunk_section)
+                )
             new_line_no += 1
         elif marker == "-":
             if current is not None:

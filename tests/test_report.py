@@ -73,3 +73,35 @@ def test_backticks_in_snippet_are_sanitized() -> None:
     report = render_report(ReviewResult(findings=[finding]), DIFF)
 
     assert "`a 'b' c`" in report
+
+
+MULTI_HUNK = parse_diff(
+    "--- a/app.py\n"
+    "+++ b/app.py\n"
+    "@@ -1,2 +1,2 @@ def is_free(amount):\n"
+    " first\n"
+    "-old\n"
+    "+new\n"
+    "@@ -20,2 +20,3 @@ def other_fn():\n"
+    " a\n"
+    "+inserted\n"
+    " b\n"
+)
+
+
+def test_multi_hunk_finding_uses_its_own_hunk_context() -> None:
+    finding = Finding(title="边界遗漏", file="app.py", line=2)
+
+    report = render_report(ReviewResult(findings=[finding]), MULTI_HUNK)
+
+    assert "def is_free(amount):" in report
+    assert "def other_fn():" not in report
+
+
+def test_second_hunk_finding_uses_second_hunk_context() -> None:
+    finding = Finding(title="新增逻辑", file="app.py", line=21)
+
+    report = render_report(ReviewResult(findings=[finding]), MULTI_HUNK)
+
+    assert "def other_fn():" in report
+    assert "def is_free(amount):" not in report

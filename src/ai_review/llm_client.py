@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import socket
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
@@ -67,10 +69,18 @@ class LLMClient:
                 + "、".join(missing)
                 + "。请按 README 通过环境变量注入凭据，不要把密钥写入仓库。"
             )
+        parsed = urllib.parse.urlparse(env[BASE_URL_ENV])
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise LLMError(
+                f"{BASE_URL_ENV} 无效：需要以 http:// 或 https:// 开头的完整地址"
+                "（例如 https://gateway.example.com/v1）。"
+            )
         try:
             timeout = float(env.get(TIMEOUT_ENV) or DEFAULT_TIMEOUT)
         except ValueError:
             raise ConfigError(f"{TIMEOUT_ENV} 必须是数字（秒）。") from None
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise ConfigError(f"{TIMEOUT_ENV} 必须是大于 0 的秒数。")
         return cls(
             api_key=env[API_KEY_ENV],
             base_url=env[BASE_URL_ENV],
@@ -81,7 +91,7 @@ class LLMClient:
     def review(self, messages: list[dict[str, str]]) -> ReviewResult:
         """Send the messages and parse the review result."""
 
-        payload = {"model": self._model, "messages": messages, "temperature": 0}
+        payload = {"model": self._model, "messages": messages, "temperature": 0, "stream": False}
         request = urllib.request.Request(
             self._endpoint,
             data=json.dumps(payload).encode("utf-8"),
@@ -126,6 +136,11 @@ def _error_detail(exc: urllib.error.HTTPError) -> str:
 def parse_response_body(body: bytes) -> ReviewResult:
     """Parse the gateway envelope and the JSON review content inside it."""
 
+    if body.lstrip().startswith(b"data:"):
+        raise LLMParseError(
+            "LLM 响应为 SSE 流式格式，无法解析评审结果；"
+            '请确认请求已显式发送 "stream": false。'
+        )
     try:
         envelope = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:

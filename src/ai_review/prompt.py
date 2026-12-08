@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import re
+
 from ai_review.diff_input import ParsedDiff
+
+_BACKTICK_RUN_RE = re.compile(r"`+")
 
 SYSTEM_PROMPT = (
     "你是一名资深代码评审工程师。你会收到一段 unified diff。"
@@ -22,9 +26,10 @@ def build_messages(diff: ParsedDiff) -> list[dict[str, str]]:
         f"{file.path}:{line.number}: {line.text}" for file in diff.files for line in file.added
     ]
     line_index = "\n".join(added_lines) if added_lines else "（无新增行）"
+    fence = _fence_for(diff.text)
     user_content = (
-        "以下是本次改动的 unified diff：\n\n```diff\n"
-        f"{diff.text}\n```\n\n"
+        "以下是本次改动的 unified diff：\n\n" + fence + "diff\n"
+        f"{diff.text}\n" + fence + "\n\n"
         "新增行及新文件行号索引（填写 findings.line 时以此为准）：\n"
         f"{line_index}\n\n"
         "请按要求输出 JSON。"
@@ -33,3 +38,8 @@ def build_messages(diff: ParsedDiff) -> list[dict[str, str]]:
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_content},
     ]
+
+
+def _fence_for(text: str) -> str:
+    longest = max((len(run) for run in _BACKTICK_RUN_RE.findall(text)), default=0)
+    return "`" * max(3, longest + 1)

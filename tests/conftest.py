@@ -15,6 +15,8 @@ class StubState:
     def __init__(self) -> None:
         self.requests: list[dict] = []
         self.status = 200
+        self.raw_body: bytes | None = None
+        self.content_type = "application/json"
         self.content = json.dumps(
             {
                 "summary": "发现边界缺陷",
@@ -49,9 +51,12 @@ def stub_llm(monkeypatch: pytest.MonkeyPatch) -> StubState:
             length = int(self.headers.get("Content-Length", "0"))
             body = self.rfile.read(length).decode("utf-8")
             state.requests.append({"body": json.loads(body), "headers": dict(self.headers)})
-            payload = json.dumps(state.envelope()).encode("utf-8")
+            if state.raw_body is not None:
+                payload = state.raw_body
+            else:
+                payload = json.dumps(state.envelope()).encode("utf-8")
             self.send_response(state.status)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", state.content_type)
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
