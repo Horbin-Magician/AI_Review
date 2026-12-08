@@ -126,6 +126,20 @@ def test_example_diff_parses_to_expected_line() -> None:
     ]
 
 
+def test_sse_response_exits_4_without_report(tmp_path, stub_llm, capsys) -> None:
+    stub_llm.raw_body = b'data: {"choices": []}\n\ndata: [DONE]\n\n'
+    stub_llm.content_type = "text/event-stream"
+    report_path = tmp_path / "report.md"
+
+    code = main([str(CHANGE_DIFF), "-o", str(report_path)])
+
+    captured = capsys.readouterr()
+    assert code == 4
+    assert "SSE" in captured.err
+    assert "本次未发现问题" not in captured.out
+    assert not report_path.exists()
+
+
 def test_non_utf8_input_exits_2(tmp_path, stub_llm, capsys) -> None:
     path = tmp_path / "bad.diff"
     path.write_bytes(b"\xff\xfe\x00bad")

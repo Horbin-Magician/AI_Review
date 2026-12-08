@@ -91,7 +91,7 @@ class LLMClient:
     def review(self, messages: list[dict[str, str]]) -> ReviewResult:
         """Send the messages and parse the review result."""
 
-        payload = {"model": self._model, "messages": messages, "temperature": 0}
+        payload = {"model": self._model, "messages": messages, "temperature": 0, "stream": False}
         request = urllib.request.Request(
             self._endpoint,
             data=json.dumps(payload).encode("utf-8"),
@@ -136,6 +136,11 @@ def _error_detail(exc: urllib.error.HTTPError) -> str:
 def parse_response_body(body: bytes) -> ReviewResult:
     """Parse the gateway envelope and the JSON review content inside it."""
 
+    if body.lstrip().startswith(b"data:"):
+        raise LLMParseError(
+            "LLM 响应为 SSE 流式格式，无法解析评审结果；"
+            '请确认请求已显式发送 "stream": false。'
+        )
     try:
         envelope = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:

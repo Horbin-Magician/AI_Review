@@ -92,6 +92,14 @@ def test_review_sends_expected_request(stub_llm) -> None:
     assert finding.condition == "订单金额恰好为 100"
 
 
+def test_review_requests_non_stream(stub_llm) -> None:
+    client = LLMClient.from_env()
+
+    client.review(MESSAGES)
+
+    assert stub_llm.requests[0]["body"]["stream"] is False
+
+
 def test_auth_failure_is_reported(stub_llm) -> None:
     stub_llm.status = 401
     client = LLMClient.from_env()
@@ -138,6 +146,15 @@ def test_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_unparseable_envelope() -> None:
     with pytest.raises(LLMParseError):
         parse_response_body(b"not json")
+
+
+def test_sse_body_is_rejected_with_clear_message() -> None:
+    body = b'data: {"choices": []}\n\ndata: [DONE]\n\n'
+
+    with pytest.raises(LLMParseError) as excinfo:
+        parse_response_body(body)
+
+    assert "SSE" in str(excinfo.value)
 
 
 def test_missing_choices() -> None:
