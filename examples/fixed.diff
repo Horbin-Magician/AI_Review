@@ -1,0 +1,11 @@
+diff --git a/shipping.py b/shipping.py
+index 3333333..4444444 100644
+--- a/shipping.py
++++ b/shipping.py
+@@ -1,5 +1,5 @@ def shipping_fee(amount):
+ def shipping_fee(amount):
+-    """Business contract: orders with amount >= 100 ship free."""
++    """Business contract: orders with amount >= 100 (inclusive) ship free."""
+     if amount >= 100:
+         return 0
+     return 10
