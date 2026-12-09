@@ -6,16 +6,14 @@ import argparse
 import sys
 from pathlib import Path
 
-from ai_review.diff_input import parse_diff
+from ai_review.diff_input import EMPTY_INPUT_MESSAGE, parse_diff
 from ai_review.errors import AiReviewError, InputError
 from ai_review.llm_client import LLMClient
 from ai_review.prompt import build_messages
 from ai_review.report import render_report
+from ai_review.tui import USAGE_MESSAGE, run_menu
 
 DEFAULT_REPORT_PATH = "ai-review-report.md"
-EMPTY_INPUT_MESSAGE = (
-    "没有可评审的代码改动，请提交包含修改内容的 unified diff/patch 文件后重试。"
-)
 
 
 def _read_diff(path: str) -> str:
@@ -37,7 +35,12 @@ def main(argv: list[str] | None = None) -> int:
         prog="ai-review",
         description="读取 unified diff/patch 文件，调用外部 LLM 生成可定位的代码评审报告。",
     )
-    parser.add_argument("diff_file", help="unified diff / patch 文件路径")
+    parser.add_argument(
+        "diff_file",
+        nargs="?",
+        default=None,
+        help="unified diff / patch 文件路径；省略时在交互终端中显示中文菜单",
+    )
     parser.add_argument(
         "-o",
         "--output",
@@ -45,6 +48,12 @@ def main(argv: list[str] | None = None) -> int:
         help=f"报告保存路径（默认 {DEFAULT_REPORT_PATH}）",
     )
     args = parser.parse_args(argv)
+
+    if args.diff_file is None:
+        if not sys.stdin.isatty():
+            print(USAGE_MESSAGE, file=sys.stderr)
+            return 2
+        return run_menu()
 
     try:
         text = _read_diff(args.diff_file)

@@ -14,6 +14,7 @@ AI Review 是一个命令行工具：读取一版 **unified diff / patch 文件*
 | --- | --- | --- |
 | 输入层 | `src/ai_review/diff_input.py` | 读取并解析 unified diff，校验可评审性，计算新增行在**新文件中的行号** |
 | 输入层 | `src/ai_review/cli.py` | 命令行入口：参数解析、调用链编排、退出码与错误输出 |
+| 交互层 | `src/ai_review/tui.py` | 无参数时的中文菜单：Git 改动采集、选择 diff 文件、内置示例、结果反馈与循环 |
 | 评审层 | `src/ai_review/prompt.py` | 组装系统/用户消息，要求 LLM 输出严格 JSON 评审结果 |
 | 评审层 | `src/ai_review/llm_client.py` | OpenAI 兼容 Chat Completions 调用（标准库 urllib）、超时、错误分类、JSON 解析 |
 | 报告层 | `src/ai_review/report.py` | 渲染 Markdown 报告：结论 + 每条发现的文件/行号/片段/触发条件/影响 |
@@ -33,11 +34,14 @@ ai-review/
 ├── .env.example           # 环境变量占位（真实密钥只放 .env，已忽略）
 ├── src/ai_review/
 │   ├── cli.py             # CLI 入口与退出码
+│   ├── tui.py             # 中文交互菜单（Git 采集 / 选择文件 / 内置示例）
 │   ├── diff_input.py      # diff 解析与新行号计算
 │   ├── prompt.py          # 评审提示词
 │   ├── llm_client.py      # LLM HTTP 客户端与结果解析
 │   ├── report.py          # 报告渲染
-│   └── errors.py          # 错误类型与退出码
+│   ├── errors.py          # 错误类型与退出码
+│   └── data/
+│       └── change.diff    # 随包分发的内置示例（菜单选项 4）
 ├── tests/                 # pytest 单元/集成测试（本地 stub LLM，无外网）
 └── examples/              # 可复现示例 diff
     ├── change.diff        # 边界缺陷版：>=100 改成 >100，文档约定保留
@@ -80,6 +84,34 @@ python -m venv .venv
 
 ## 使用方式
 
+### 交互菜单（无参数）
+
+在待评审仓库中直接运行：
+
+```bash
+.venv/Scripts/python -m ai_review.cli
+# 或安装后使用入口命令
+.venv/Scripts/ai-review
+```
+
+```
+请选择要评审的内容
+  1  当前仓库的全部改动（已暂存 + 未暂存）
+  2  仅已暂存的改动
+  3  选择已有的 .diff / .patch 文件
+  4  体验内置示例
+  0  退出
+```
+
+- 选 `1` / `2`：输入仓库路径（回车使用当前目录，也可粘贴其他仓库路径）；工具列出涉及文件后，按回车开始评审。未跟踪的新文件需要先 `git add` 才会纳入。
+- 选 `3`：输入已有 `.diff` / `.patch` 文件路径。
+- 选 `4`：直接加载随包分发的内置示例，无需输入路径。
+- 评审结束后显示结论与报告的完整（绝对）路径，并回到菜单，可连续评审；选 `0` 退出。
+- 菜单模式报告写入所选仓库根目录的 `ai-review-report.md`（选项 3/4 为当前目录）；所选范围没有改动时提示并返回菜单，不调用 LLM、不生成报告。
+- 无参数且 stdin 非交互（管道/CI）时打印用法并返回 2，不阻塞等待输入。
+
+### 直接传入 diff 文件（非交互）
+
 ```bash
 .venv/Scripts/python -m ai_review.cli examples/change.diff
 # 或安装后使用入口命令
@@ -102,6 +134,8 @@ python -m venv .venv
 
 失败时退出码非 0，stderr 打印明确原因，**不会**输出「本次未发现问题」这类误导性报告，也不会生成空白报告文件。
 
+> 上述退出码对应带 diff 文件的非交互模式。交互菜单模式下，单次评审失败只提示并回到菜单；选 `0` 退出返回 0；无参数且 stdin 非交互时打印用法并返回 2。
+
 ## 复现示例（验收用例）
 
 示例场景：`shipping_fee` 的业务约定是「金额 ≥ 100 免运费」。`examples/change.diff` 把判断从 `>= 100` 改为 `> 100`，文档约定仍保留；`examples/fixed.diff` 恢复 `>= 100`，仅调整注释措辞。
@@ -121,4 +155,5 @@ python -m venv .venv
 
 - 单元测试覆盖：diff 解析与新行号、提示词组装、LLM 错误分类（缺配置/401/超时/断网/不可解析）、报告渲染与缺席字段回退、CLI 退出码矩阵与空输入不调用 LLM。
 - 集成测试通过本地 `http.server` stub LLM 验证完整链路，不访问外网。
+- 菜单测试（`tests/test_tui.py`）以注入输入/输出驱动 `run_menu`，使用临时 Git 仓库覆盖暂存/未暂存/未跟踪文件、无改动回菜单、文件与示例选择、连续评审与非 Git 目录提示。
 - 运行：`.venv/Scripts/python -m pytest -q`。

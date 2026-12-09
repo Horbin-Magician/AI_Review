@@ -6,6 +6,8 @@
 
 ## 2. 模块与数据流
 
+### 2.1 非交互模式（带 diff 文件参数）
+
 ```
 CLI (cli.py)
   ├─ diff_input.read + parse_diff      读取文本，计算每个新增行在新文件中的行号
@@ -17,6 +19,23 @@ CLI (cli.py)
   └─ report.render_report(result)      结论 + 逐条发现；缺失行号/片段时从 diff 回退
         └─ stdout + 报告文件（默认 ai-review-report.md）
 ```
+
+### 2.2 交互菜单模式（无参数运行）
+
+```
+CLI (cli.py) ──无参数且 stdin 为 TTY──> tui.run_menu
+  ├─ 1/2 采集 Git 改动                  git rev-parse 校验仓库（含子目录）；git diff --staged 与 git diff 合并
+  │                                    未跟踪文件不纳入（需 git add）；零提交仓库同样可用
+  ├─ 3 读取已有 .diff/.patch           存在性、UTF-8、可评审性校验 → 中文提示回菜单
+  ├─ 4 读取随包示例                     importlib.resources 读取 ai_review/data/change.diff
+  ├─ 文件清单展示 + 回车确认            只读展示，不逐文件勾选；无改动直接回菜单（不调用 LLM）
+  └─ 复用评审链路                       parse_diff → LLMClient → render_report
+        └─ 报告写入所选仓库根（文件/示例为当前目录）的 ai-review-report.md，并显示绝对路径
+```
+
+- 菜单读取输入/输出可注入（`run_menu(reader, out, err, cwd)`），便于非 TTY 自动化测试；单次评审成功或失败后均返回菜单，选 `0` 退出返回 0。
+- 无参数且 stdin 非交互（管道/CI）时不进入菜单，打印用法并返回 2。
+- 交互失败（非 Git 目录、Git 命令失败、文件无效、评审错误）统一转中文提示回菜单，不输出 traceback。
 
 ## 3. 输入如何传给评审模块
 
@@ -32,6 +51,8 @@ CLI (cli.py)
 
 ## 5. 失败语义
 
+非交互模式（带 diff 文件参数）的退出码契约：
+
 | 场景 | 错误类型 | 退出码 | 行为 |
 | --- | --- | --- | --- |
 | 文件不存在/不可读/非 UTF-8 | `InputError` | 2 | stderr 明确原因，不调用 LLM |
@@ -44,8 +65,11 @@ CLI (cli.py)
 
 失败路径不写报告文件、不输出「未发现问题」。
 
+交互菜单模式：单次评审失败只打印中文错误并回到菜单，不终止程序；选 `0` 退出返回 0；无参数且 stdin 非交互打印用法并返回 2。
+
 ## 6. 测试策略
 
 - 单元：`tests/test_diff_input.py`、`test_prompt.py`、`test_llm_client.py`、`test_report.py`。
 - 集成：`tests/test_cli.py` 使用本地 `http.server` stub LLM 验证「读取 → 调用 → 渲染 → 退出码」；`test_examples.py` 校验示例 diff 的解析结果。
+- 菜单：`tests/test_tui.py` 以注入输入/输出驱动 `run_menu`，用临时 Git 仓库覆盖暂存/未暂存/未跟踪/零提交场景，断言 stub LLM 请求内容与报告绝对路径。
 - 真实 LLM 验收（F-1/F-3）需密钥与网络，按 3 次尝试内命中判定，并留存每次输入、原始响应与报告。
