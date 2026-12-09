@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
+from ai_review.dotenv import load_dotenv
 from ai_review.errors import (
     ConfigError,
     LLMAuthError,
@@ -59,15 +60,15 @@ class LLMClient:
 
     @classmethod
     def from_env(cls, env: os._Environ[str] | dict[str, str] | None = None) -> LLMClient:
-        """Build a client from environment variables, failing clearly when incomplete."""
+        """Build a client from .env and environment variables, failing clearly when incomplete."""
 
-        env = os.environ if env is None else env
+        env = {**load_dotenv(), **os.environ} if env is None else env
         missing = [name for name in (API_KEY_ENV, BASE_URL_ENV, MODEL_ENV) if not env.get(name)]
         if missing:
             raise ConfigError(
                 "缺少 LLM 配置环境变量："
                 + "、".join(missing)
-                + "。请按 README 通过环境变量注入凭据，不要把密钥写入仓库。"
+                + "。请按 README 在当前目录 .env 或环境变量中配置，不要把密钥写入仓库。"
             )
         parsed = urllib.parse.urlparse(env[BASE_URL_ENV])
         if parsed.scheme not in ("http", "https") or not parsed.netloc:

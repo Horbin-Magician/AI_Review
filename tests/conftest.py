@@ -9,6 +9,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _isolated_cwd(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests away from any developer-local .env in the repository root."""
+
+    monkeypatch.chdir(tmp_path)
+
+
 class StubState:
     """Mutable stub behavior and captured requests."""
 

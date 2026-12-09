@@ -12,7 +12,7 @@
 CLI (cli.py)
   ├─ diff_input.read + parse_diff      读取文本，计算每个新增行在新文件中的行号
   ├─ 可评审性校验                       空/纯空白/无 hunk 的输入 → InputError（退出码 2，不调用 LLM）
-  ├─ LLMClient.from_env()              环境变量契约校验 → ConfigError（退出码 3）
+  ├─ LLMClient.from_env()              读取当前目录 `.env` 并合并进程环境变量（环境变量优先），契约校验 → ConfigError（退出码 3）
   ├─ prompt.build_messages(diff)       系统约束 + diff 原文 + 新增行号索引
   ├─ LLMClient.review(messages)        OpenAI 兼容 POST /chat/completions，temperature=0
   │     └─ parse_response_body         鉴权/网络/超时/解析错误 → LLMError 子类（退出码 4）

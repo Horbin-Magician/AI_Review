@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 import urllib.error
 
@@ -71,6 +72,54 @@ def test_from_env_rejects_non_positive_timeout(value: str) -> None:
         LLMClient.from_env(env)
 
     assert "AI_REVIEW_LLM_TIMEOUT" in str(excinfo.value)
+
+
+LLM_ENV_NAMES = (
+    "AI_REVIEW_LLM_API_KEY",
+    "AI_REVIEW_LLM_BASE_URL",
+    "AI_REVIEW_LLM_MODEL",
+    "AI_REVIEW_LLM_TIMEOUT",
+)
+
+
+def _clear_llm_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in LLM_ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_from_env_merges_dotenv(stub_llm, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    base_url = os.environ["AI_REVIEW_LLM_BASE_URL"]
+    _clear_llm_env(monkeypatch)
+    (tmp_path / ".env").write_text(
+        "AI_REVIEW_LLM_API_KEY=dotenv-key\n"
+        f"AI_REVIEW_LLM_BASE_URL={base_url}\n"
+        "AI_REVIEW_LLM_MODEL=dotenv-model\n",
+        encoding="utf-8",
+    )
+
+    LLMClient.from_env().review(MESSAGES)
+
+    request = stub_llm.requests[0]
+    assert request["body"]["model"] == "dotenv-model"
+    headers = {key.lower(): value for key, value in request["headers"].items()}
+    assert headers["authorization"] == "Bearer dotenv-key"
+
+
+def test_process_env_overrides_dotenv(stub_llm, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_REVIEW_LLM_TIMEOUT", "30")
+    (tmp_path / ".env").write_text(
+        "AI_REVIEW_LLM_API_KEY=dotenv-key\n"
+        "AI_REVIEW_LLM_MODEL=dotenv-model\n"
+        "AI_REVIEW_LLM_TIMEOUT=0\n",
+        encoding="utf-8",
+    )
+
+    LLMClient.from_env().review(MESSAGES)
+
+    request = stub_llm.requests[0]
+    assert request["body"]["model"] == "stub-model"
+    headers = {key.lower(): value for key, value in request["headers"].items()}
+    assert headers["authorization"] == "Bearer test-key"
 
 
 def test_review_sends_expected_request(stub_llm) -> None:
