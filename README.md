@@ -19,6 +19,7 @@ AI Review 是一个命令行工具：读取一版 **unified diff / patch 文件*
 | 评审层 | `src/ai_review/llm_client.py` | OpenAI 兼容 Chat Completions 调用（标准库 urllib）、超时、错误分类、JSON 解析 |
 | 报告层 | `src/ai_review/report.py` | 渲染 Markdown 报告：结论 + 每条发现的文件/行号/片段/触发条件/影响 |
 | 支撑 | `src/ai_review/errors.py` | 领域错误与稳定退出码 |
+| 支撑 | `src/ai_review/dotenv.py` | 读取当前目录 `.env`（零依赖解析，进程环境变量优先） |
 
 数据流：`diff 文件 → diff_input.parse_diff → prompt.build_messages → llm_client.LLMClient.review → report.render_report → stdout + 报告文件`。
 
@@ -40,6 +41,7 @@ ai-review/
 │   ├── llm_client.py      # LLM HTTP 客户端与结果解析
 │   ├── report.py          # 报告渲染
 │   ├── errors.py          # 错误类型与退出码
+│   ├── dotenv.py          # 当前目录 .env 的零依赖读取
 │   └── data/
 │       └── change.diff    # 随包分发的内置示例（菜单选项 4）
 ├── tests/                 # pytest 单元/集成测试（本地 stub LLM，无外网）
@@ -51,7 +53,13 @@ ai-review/
 
 ## 环境变量
 
-LLM 凭据由维护者提供，**仅经环境变量注入，不要写入仓库**。复制 `.env.example` 为 `.env` 后填写，或直接导出环境变量：
+LLM 凭据由维护者提供，**仅经 `.env` 或环境变量注入，不要写入仓库**。复制 `.env.example` 为 `.env` 后填写即可：
+
+- 工具启动时自动读取**当前工作目录**的 `.env`；不存在或不可读时直接忽略，不影响评审。
+- 已存在的同名环境变量优先，`.env` 不会覆盖终端或 CI 中显式导出的值。
+- `.env` 支持空行、`#` 注释、`export KEY=VALUE` 前缀和成对单/双引号包裹的值（引号后可跟行内注释）；不支持多行值与变量展开，无 `=` 的行会被跳过。
+- 行内注释须以空白分隔（`A=value # 注释`）；未加引号且以 `#` 起始的值（如 `A=#hash`）会被解析为空串，需要保留时请使用引号。
+- **信任边界**：请只在可信的工作目录中运行。`.env` 可覆盖 `AI_REVIEW_LLM_BASE_URL`，若 Key 来自环境变量，不受信的仓库可通过该文件把凭据发送到其他地址。
 
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
@@ -60,7 +68,7 @@ LLM 凭据由维护者提供，**仅经环境变量注入，不要写入仓库**
 | `AI_REVIEW_LLM_MODEL` | 是 | 模型名 |
 | `AI_REVIEW_LLM_TIMEOUT` | 否 | 请求超时秒数，默认 60 |
 
-工具不会自动读取 `.env`；请先将其导出到当前 shell（例如 `set -a; . ./.env; set +a`，Windows PowerShell 可用 `Get-Content .env | ForEach-Object { ... }` 或直接在终端设置环境变量）。
+在项目外运行时，请将 `.env` 放在启动命令的工作目录，或直接导出环境变量（例如 `set -a; . ./.env; set +a`）。
 
 ## 安装与构建（干净环境）
 
@@ -153,7 +161,7 @@ python -m venv .venv
 
 ## 测试
 
-- 单元测试覆盖：diff 解析与新行号、提示词组装、LLM 错误分类（缺配置/401/超时/断网/不可解析）、报告渲染与缺席字段回退、CLI 退出码矩阵与空输入不调用 LLM。
+- 单元测试覆盖：diff 解析与新行号、提示词组装、LLM 错误分类（缺配置/401/超时/断网/不可解析）、报告渲染与缺席字段回退、CLI 退出码矩阵与空输入不调用 LLM、`.env` 加载（注释/引号/优先级/缺失或不可读文件）。
 - 集成测试通过本地 `http.server` stub LLM 验证完整链路，不访问外网。
 - 菜单测试（`tests/test_tui.py`）以注入输入/输出驱动 `run_menu`，使用临时 Git 仓库覆盖暂存/未暂存/未跟踪文件、无改动回菜单、文件与示例选择、连续评审与非 Git 目录提示。
 - 运行：`.venv/Scripts/python -m pytest -q`。
