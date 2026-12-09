@@ -5,6 +5,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+EMPTY_INPUT_MESSAGE = (
+    "没有可评审的代码改动，请提交包含修改内容的 unified diff/patch 文件后重试。"
+)
+
 _HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
 _GIT_FILE_RE = re.compile(r"^diff --git a/(.+) b/(.+)$")
 _NEW_FILE_RE = re.compile(r"^\+\+\+ (?:b/)?(.+)$")

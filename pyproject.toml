@@ -20,6 +20,9 @@ ai-review = "ai_review.cli:main_entry"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+ai_review = ["data/*.diff"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
