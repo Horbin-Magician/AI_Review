@@ -40,6 +40,31 @@ def test_inline_comment_is_trimmed_on_unquoted_value() -> None:
     assert parse_dotenv("A=value # comment") == {"A": "value"}
 
 
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ('A="v" # c', "v"),
+        ("A='v' # c", "v"),
+        ('export A="v" # c', "v"),
+        ('A="v"    # trailing comment', "v"),
+    ],
+)
+def test_quoted_value_with_trailing_comment_strips_quotes(line: str, expected: str) -> None:
+    assert parse_dotenv(line) == {"A": expected}
+
+
+def test_quoted_value_keeps_inner_hash_before_trailing_comment() -> None:
+    assert parse_dotenv('A="v # inner" # outer') == {"A": "v # inner"}
+
+
+def test_export_prefix_accepts_tab_separator() -> None:
+    assert parse_dotenv("export\tA=1\n") == {"A": "1"}
+
+
+def test_key_with_inner_whitespace_is_skipped() -> None:
+    assert parse_dotenv("A B=1\nC=2\n") == {"C": "2"}
+
+
 def test_value_may_contain_equals_sign() -> None:
     assert parse_dotenv("A=a=b=c") == {"A": "a=b=c"}
 

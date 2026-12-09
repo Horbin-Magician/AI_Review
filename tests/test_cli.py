@@ -110,6 +110,17 @@ def test_cli_reviews_with_only_dotenv_config(
     assert headers["authorization"] == "Bearer dotenv-key"
 
 
+def test_unreadable_dotenv_falls_back_to_environment(tmp_path, stub_llm) -> None:
+    (tmp_path / ".env").mkdir()
+    report_path = tmp_path / "report.md"
+
+    code = main([str(CHANGE_DIFF), "-o", str(report_path)])
+
+    assert code == 0
+    assert report_path.is_file()
+    assert len(stub_llm.requests) == 1
+
+
 def test_missing_config_without_dotenv_exits_3(tmp_path, capsys, monkeypatch) -> None:
     _clear_llm_env(monkeypatch)
 

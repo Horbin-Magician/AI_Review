@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 DEFAULT_ENV_FILE = ".env"
+_EXPORT_PREFIX = re.compile(r"^export[ \t]+")
 _INLINE_COMMENT = re.compile(r"(?:^|\s+)#.*$")
 
 
@@ -17,8 +18,7 @@ def parse_dotenv(text: str) -> dict[str, str]:
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
-        if line.startswith("export "):
-            line = line[len("export ") :].lstrip()
+        line = _EXPORT_PREFIX.sub("", line)
         key, separator, value = line.partition("=")
         key = key.strip()
         if not separator or not key or any(char.isspace() for char in key):
@@ -28,8 +28,11 @@ def parse_dotenv(text: str) -> dict[str, str]:
 
 
 def _parse_value(value: str) -> str:
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-        return value[1:-1]
+    if value[:1] in ("'", '"'):
+        closing = value.find(value[0], 1)
+        trailing = value[closing + 1 :].strip() if closing != -1 else ""
+        if closing != -1 and (not trailing or trailing.startswith("#")):
+            return value[1:closing]
     return _INLINE_COMMENT.sub("", value).strip()
 
 
